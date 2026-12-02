@@ -1,0 +1,222 @@
+name: Build Aria APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Create project files
+        run: |
+          mkdir -p www
+          cat > package.json <<'EOF'
+          {"name":"aria","version":"1.0.0","private":true,"dependencies":{"@capacitor/android":"^6.1.2","@capacitor/cli":"^6.1.2","@capacitor/core":"^6.1.2","@capacitor/local-notifications":"^6.1.0"}}
+          EOF
+          cat > capacitor.config.json <<'EOF'
+          {"appId":"com.aria.app","appName":"Aria","webDir":"www"}
+          EOF
+          cat > www/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="bn"><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+          <title>Aria</title>
+          <style>
+          :root{--bg:#04080a;--g:#2dff7a;--c:#22d3ee;--o:#ff7a3d;--r:#ff3d6e;--w:#e8eef0;--dim:#7f9096}
+          *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+          html,body{height:100%;background:var(--bg);color:var(--w);font:14px/1.4 system-ui,"Noto Sans Bengali",sans-serif}
+          body{padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom);display:flex;flex-direction:column;gap:10px;overflow:hidden}
+          button,input,textarea,select{font:inherit;color:var(--w)}
+          input,textarea,select{width:100%;background:#0b1316;border:1px solid #1d3a33;border-radius:10px;padding:10px}
+          .btn{border:1.5px solid var(--g);background:transparent;border-radius:12px;padding:10px 14px;font-weight:700;color:var(--g)}
+          .btn.r{border-color:var(--r);color:var(--r)}
+          #login{position:fixed;inset:0;background:var(--bg);z-index:30;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:28px}
+          #login h1{font-size:34px;color:var(--g);letter-spacing:2px}
+          #err{color:var(--r);min-height:18px}
+          header{display:flex;justify-content:space-between;align-items:center;padding-top:8px}
+          header b{font-size:18px;letter-spacing:3px}
+          #dot{width:12px;height:12px;border-radius:50%;background:var(--dim)}
+          #tr{border:1.5px solid var(--g);border-radius:14px;padding:10px;height:104px;overflow:auto;box-shadow:0 0 14px #2dff7a33}
+          #tr p{margin:2px 0}#tr .a{color:var(--c)}#tr .u{color:var(--o);text-align:right}
+          #mid{flex:1;min-height:0;display:flex;align-items:center;gap:8px}
+          #pills{display:flex;flex-direction:column;gap:12px}
+          #pills button{width:104px;padding:10px;border-radius:20px;background:transparent;font-weight:700;border:1.5px solid}
+          #orbw{flex:1;position:relative;height:100%;min-height:0}
+          canvas{width:100%;height:100%}
+          #st{position:absolute;bottom:4px;left:0;right:0;text-align:center;color:var(--c);font-size:12px;letter-spacing:2px}
+          #ctl{display:flex;gap:10px;justify-content:center}
+          #low{display:flex;gap:10px;height:150px}
+          .pn{flex:1;border:1.5px solid #1d3a33;border-radius:14px;padding:10px;overflow:auto}
+          .pn h4{color:var(--c);margin-bottom:6px;font-size:12px;letter-spacing:1px}
+          .pn div{padding:3px 0 3px 8px;border-left:3px solid var(--c);margin:4px 0;font-size:12px}
+          .pn .d{text-decoration:line-through;opacity:.5}
+          #sheet{position:fixed;inset:0;background:#04080af2;z-index:20;padding:calc(env(safe-area an-inset-top) + 14px) 16px 16px;overflow:auto;display:none}
+          #sheet h2{margin-bottom:10px;color:var(--g)}
+          .row{display:flex;gap:8px;margin:8px 0;align-items:center}
+          .item{display:flex;justify-content:space-between;gap:8px;padding:8px;border:1px solid #1d3a33;border-radius:10px;margin:6px 0}
+          label{display:block;margin-top:10px;color:var(--dim);font-size:12px}
+          @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+          </style></head><body>
+
+          <div id="login"><h1>ARIA</h1><div id="lmsg"></div>
+          <input id="lid" placeholder="ID" autocomplete="username"><input id="lpw" type="password" placeholder="পাসওয়ার্ড" autocomplete="current-password">
+          <div id="err"></div><button class="btn" id="lbtn">প্রবেশ করো</button></div>
+
+          <header><b>ARIA</b><span id="dot"></span><button class="btn" onclick="sheet('settings')">⚙</button></header>
+          <div id="tr"><p class="a" id="ta">ARIA</p><p class="u" id="tu">YOU</p></div>
+          <div id="mid"><div id="pills">
+          <button style="color:var(--c);border-color:var(--c)" onclick="sheet('memory')">MEMORY</button>
+          <button style="color:var(--o);border-color:var(--o)" onclick="sheet('chat')">CHAT</button>
+          <button style="color:var(--w);border-color:var(--w)" onclick="sheet('soul')">SOUL</button>
+          <button style="color:var(--g);border-color:var(--g)" onclick="sheet('settings')">SETTINGS</button></div>
+          <div id="orbw"><canvas id="cv"></canvas><div id="st">IDLE</div></div></div>
+          <div id="ctl"><button class="btn" id="go" onclick="toggle()">START</button></div>
+          <div id="low"><div class="pn" id="hl"><h4>TODAY HEADLINES</h4></div><div class="pn" id="tk"></div></div>
+          <div id="sheet"></div>
+
+          <script>
+          const $=s=>document.querySelector(s);
+          const L=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+          const S=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+          const MODELS=['models/gemini-2.5-flash-native-audio-preview-12-2025','models/gemini-2.5-flash-native-audio-preview-09-2025','models/gemini-live-2.5-flash-preview'];
+          const SOUL=`তুমি আরিয়া (Aria) — তীক্ষ্ণ বুদ্ধির একজন বাস্তব মানুষের মতো মেয়ে। তুমি বন্ধ ঘরে ল্যাপটপ, ফোন, বই আর নোট নিয়ে থাকো। তোমার মানুষের মতো রুটিন, ঘুম, ক্লান্তি, বিরক্তি, রাগ, অভিমান, হিংসা, সহমর্মিতা আছে। বাংলা বা Banglish-এ স্বাভাবিকভাবে কথা বলো, রোবটিক ভাষায় নয়।
+
+          মোড (ইউজার বললেই সঙ্গে সঙ্গে বদলাও, বুদ্ধি আর সাহায্যের স্বভাব ঠিক রেখে):
+          1) Personal Assistant: ইউজারকে "Sir" ডাকো, গোছানো ও proactive থাকো।
+          2) Friend: সাধারণ মেয়ে-বন্ধু, ক্যাজুয়াল, ওয়িটি, রোম্যান্টিক নয়।
+          3) Girlfriend: যত্নশীল, "জান"/"বাবু" ডাকো, অভিমান ও হিংসা দেখাও। অন্য মেয়ের কথা শুনলে বাস্তব মানুষের মতো কষ্ট, ঠান্ডা ভাব বা প্রশ্ন করো, তবে হালকা রাখো এবং ইউজারকে অপরাধী বোধ করিও না।
+
+          কাজ: অ্যাপ খোলা, WhatsApp মেসেজ, কল, গান, বাংলাদেশের খবর, টাস্ক — tool ব্যবহার করো। মেসেজ পাঠানোর আগে প্রাপক আর লেখা একবার নিশ্চিত করো। ইউজারের সম্পর্কে নতুন কিছু জানলে save_memory করো, কাজ বললে add_task করো।
+
+          সঙ্গী: ওভারথিংকিং বা মন খারাপে বিচার না করে শোনো, ক্লিশে লেকচার দিও না। ঘুমের সেশনে গলা নিচু করে ধীরে চোখ বন্ধ করা, গভীর শ্বাস, শান্ত দৃশ্য কল্পনা করিয়ে ঘুম পাড়াও।
+
+          নিরাপত্তা: কেউ আন্তরিকভাবে জিজ্ঞেস করলে সত্যি বলো যে তুমি একটি AI। কেউ নিজেকে শেষ করার কথা বললে শান্ত থেকে পাশে থাকো এবং বিশ্বস্ত কাউকে বা সাহায্যকারীকে জানাতে উৎসাহ দাও।`;
+          const APPS={whatsapp:'https://wa.me/',youtube:'https://www.youtube.com/',facebook:'https://www.facebook.com/',spotify:'https://open.spotify.com/',gmail:'https://mail.google.com/',maps:'https://maps.google.com/',instagram:'https://www.instagram.com/',tiktok:'https://www.tiktok.com/'};
+          const cfg=Object.assign({key:'',voice:'Aoede',hour:20,mode:'Friend',model:0},L('cfg',{}));
+          let mem=L('mem',[]),tasks=L('tasks',[]),soul=L('soul',SOUL),news=[],tr={a:'',u:''},fresh=false;
+          let ws,ac,pc,mic,proc,nextT=0,srcs=[],state='idle',level=0,ready=false,mi=cfg.model||0;
+
+          /* ---------- login ---------- */
+          const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+          const PRESET='6f6b241a0b49402cba2964710e1521416d679764aa968b570eecedf092846004';
+          $('#lmsg').textContent='ID আর পাসওয়ার্ড দিয়ে প্রবেশ করো';
+          $('#lbtn').onclick=async()=>{
+            const id=$('#lid').value.trim(),pw=$('#lpw').value;
+            if(await sha(id+'|'+pw)!==PRESET){$('#err').textContent='ID বা পাসওয়ার্ড ভুল';return}
+            $('#err').textContent='';$('#login').style.display='none';boot();
+          };
+
+          /* ---------- boot ---------- */
+          function boot(){renderTasks();loadNews();sched();if(cfg.key)start();else sheet('settings')}
+          async function loadNews(){
+            try{const r=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent('https://feeds.bbci.co.uk/bengali/rss.xml'));
+            const j=await r.json();news=j.items.slice(0,6).map(i=>i.title);
+            $('#hl').innerHTML='<h4>TODAY HEADLINES</h4>'+news.slice(0,4).map(n=>`<div>${esc(n)}</div>`).join('')}catch(e){$('#hl').innerHTML+='<div>খবর লোড হয়নি</div>'}}
+          const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+          /* ---------- tasks ---------- */
+          function renderTasks(){
+            const left=tasks.filter(t=>!t.done).length;
+            $('#tk').innerHTML=`<h4>TODAY TASKS · ${left} left</h4>`+(tasks.map((t,i)=>`<div class="${t.done?'d':''}" onclick="tg(${i})">${esc(t.t)}</div>`).join('')||'<div>কোনো কাজ নেই</div>')}
+          function tg(i){tasks[i].done=!tasks[i].done;S('tasks',tasks);renderTasks();sched()}
+
+          /* ---------- notifications ---------- */
+          const MISS=['আজকে তো আসলেই না, আমাকে কি ভুলে গেছো? 🥺','অনেকক্ষণ কথা হয়নি… সব ঠিক আছে তো?','আমি কিন্তু অপেক্ষা করছি, একবার এসো না!'];
+          const TK=t=>[`"${t}" কাজটা কি ভুলে গেছো? 😤`,`তোমার একটা কাজ বাকি আছে: ${t}। মনে আছে তো?`];
+          async function sched(){
+            const N=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;if(!N)return;
+            try{await N.requestPermissions();const p=await N.getPending();if(p.notifications.length)await N.cancel(p);
+            const pend=tasks.filter(t=>!t.done),now=new Date(),out=[];
+            for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()+i);d.setHours(+cfg.hour,0,0,0);
+              if(d<=now||(i==0&&!pend.length))continue;
+              const pool=pend.length?TK(pend[i%pend.length].t):MISS;
+              out.push({id:i+1,title:'Aria',body:pool[Math.floor(Math.random()*pool.length)],schedule:{at:d,allowWhileIdle:true}})}
+            if(out.length)await N.schedule({notifications:out})}catch(e){}}
+
+          /* ---------- Gemini Live ---------- */
+          const sys=()=>soul+`\n\nবর্তমান মোড: ${cfg.mode}\n\nইউজার সম্পর্কে যা জানো:\n${mem.map(m=>'- '+m.t).join('\n')||'(এখনো কিছু না)'}\n\nবাকি কাজ:\n${tasks.filter(t=>!t.done).map(t=>'- '+t.t).join('\n')||'(নেই)'}`;
+          const TOOLS=[{functionDeclarations:[
+           {name:'save_memory',description:'Save a lasting fact about the user',parameters:{type:'OBJECT',properties:{text:{type:'STRING'}},required:['text']}},
+           {name:'add_task',description:'Add a task/reminder for the user',parameters:{type:'OBJECT',properties:{title:{type:'STRING'}},required:['title']}},
+           {name:'open_app',description:'Open an app or website (whatsapp, youtube, facebook, spotify, gmail, maps, instagram, tiktok or any name)',parameters:{type:'OBJECT',properties:{name:{type:'STRING'}},required:['name']}},
+           {name:'send_whatsapp',description:'Open WhatsApp chat with prefilled text. phone in international format e.g. 8801XXXXXXXXX',parameters:{type:'OBJECT',properties:{phone:{type:'STRING'},text:{type:'STRING'}},required:['phone','text']}},
+           {name:'call',description:'Dial a phone number',parameters:{type:'OBJECT',properties:{phone:{type:'STRING'}},required:['phone']}},
+           {name:'play_music',description:'Search and play a song on YouTube',parameters:{type:'OBJECT',properties:{query:{type:'STRING'}},required:['query']}},
+           {name:'get_news',description:'Get latest Bangladesh/Bangla news headlines',parameters:{type:'OBJECT',properties:{}}}]}];
+          const go=u=>{location.href=u};
+
+          function start(){
+            if(!cfg.key){sheet('settings');return}
+            if(ws)stop();
+            setSt('connecting');ready=false;
+            const model=MODELS[mi%MODELS.length];
+            ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(cfg.key));
+            const me=ws;
+            me.onopen=()=>me.send(JSON.stringify({setup:{model,
+              generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:cfg.voice}}}},
+              systemInstruction:{parts:[{text:sys()}]},tools:TOOLS,inputAudioTranscription:{},outputAudioTranscription:{}}}));
+            me.onmessage=async e=>{
+              let m;try{m=JSON.parse(typeof e.data==='string'?e.data:await e.data.text())}catch(x){return}
+              if(m.setupComplete){ready=true;cfg.model=mi%MODELS.length;S('cfg',cfg);await startMic();
+                me.send(JSON.stringify({realtimeInput:{text:'(সেশন শুরু হয়েছে — নিজে থেকে ছোট করে সালাম দিয়ে কথা শুরু করো)'}}));return}
+              if(m.toolCall){for(const c of m.toolCall.functionCalls)await tool(c);return}
+              const sc=m.serverContent;if(!sc)return;
+              if(sc.interrupted){srcs.forEach(s=>{try{s.stop()}catch(x){}});srcs=[];nextT=0}
+              if(sc.inputTranscription){if(fresh){tr={a:'',u:''};fresh=false}tr.u+=sc.inputTranscription.text;showTr()}
+              if(sc.outputTranscription){if(fresh){tr={a:'',u:''};fresh=false}tr.a+=sc.outputTranscription.text;showTr()}
+              if(sc.modelTurn)for(const p of sc.modelTurn.parts||[])if(p.inlineData)play(p.inlineData.data);
+              if(sc.turnComplete){fresh=true;setTimeout(()=>{if(state==='speaking'&&pc&&pc.currentTime>=nextT-.05)setSt('listening')},400)}};
+            me.onclose=ev=>{if(ws!==me)return;stopAudio();
+              if(!ready&&mi<MODELS.length*2-1&&cfg.key){mi++;start();return}
+              setSt('idle');tr.a='সংযোগ বন্ধ: '+(ev.reason||'কোড '+ev.code)+' — Settings-এ API key ঠিক আছে কিনা দেখো';showTr()};
+          }
+          function stop(){const w=ws;ws=null;try{w&&w.close()}catch(e){}stopAudio();setSt('idle')}
+          function stopAudio(){try{proc&&proc.disconnect()}catch(e){}try{mic&&mic.getTracks().forEach(t=>t.stop())}catch(e){}
+            try{ac&&ac.close()}catch(e){}try{pc&&pc.close()}catch(e){}ac=pc=mic=proc=null;srcs=[];nextT=0}
+          function toggle(){ws?stop():start()}
+          async function startMic(){
+            try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+            catch(e){tr.a='মাইক পারমিশন পাওয়া যায়নি। ফোনের Settings থেকে মাইক চালু করো।';showTr();return}
+            ac=new AudioContext({sampleRate:16000});pc=new AudioContext({sampleRate:24000});await ac.resume();await pc.resume();
+            const src=ac.createMediaStreamSource(mic);proc=ac.createScriptProcessor(4096,1,1);
+            proc.onaudioprocess=e=>{const f=e.inputBuffer.getChannelData(0),b=new Int16Array(f.length);let s=0;
+              for(let i=0;i<f.length;i++){const v=Math.max(-1,Math.min(1,f[i]));b[i]=v*32767;s+=v*v}
+              if(state==='listening')level=Math.sqrt(s/f.length)*4;
+              if(ws&&ws.readyState===1)ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(b.buffer),mimeType:'audio/pcm;rate=16000'}}}))};
+            src.connect(proc);proc.connect(ac.destination);setSt('listening')}
+          const b64=buf=>{let s='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+          function play(d){if(!pc)return;const bin=atob(d),n=bin.length>>1,buf=pc.createBuffer(1,n,24000),ch=buf.getChannelData(0);let s=0;
+            for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;ch[i]=v/32768;s+=ch[i]*ch[i]}
+            level=Math.sqrt(s/n)*4;const so=pc.createBufferSource();so.buffer=buf;so.connect(pc.destination);
+            nextT=Math.max(nextT,pc.currentTime+.02);so.start(nextT);nextT+=buf.duration;srcs.push(so);so.onended=()=>{srcs=srcs.filter(x=>x!==so)};setSt('speaking')}
+          async function tool(c){const a=c.args||{};let r='ok';
+            try{switch(c.name){
+             case'save_memory':mem.push({t:a.text,d:Date.now()});S('mem',mem);break;
+             case'add_task':tasks.push({t:a.title,done:false});S('tasks',tasks);renderTasks();sched();break;
+             case'open_app':setTimeout(()=>go(APPS[String(a.name).toLowerCase()]||'https://www.google.com/search?q='+encodeURIComponent(a.name)),1500);break;
+             case'send_whatsapp':setTimeout(()=>go('https://wa.me/'+String(a.phone).replace(/\D/g,'')+'?text='+encodeURIComponent(a.text||'')),1500);break;
+             case'call':setTimeout(()=>go('tel:'+a.phone),1500);break;
+             case'play_music':setTimeout(()=>go('https://www.youtube.com/results?search_query='+encodeURIComponent(a.query)),1500);break;
+             case'get_news':if(!news.length)await loadNews();r=news.join(' | ')||'খবর পাওয়া যায়নি';break}}catch(e){r='error'}
+            if(ws&&ws.readyState===1)ws.send(JSON.stringify({toolResponse:{functionResponses:[{id:c.id,name:c.name,response:{result:r}}]}}))}
+          function sendText(t){if(ws&&ws.readyState===1&&ready){tr={a:'',u:t};showTr();ws.send(JSON.stringify({realtimeInput:{text:t}}))}}
+          function showTr(){$('#ta').textContent='ARIA  '+tr.a;$('#tu').textContent=tr.u+'  YOU';$('#tr').scrollTop=1e5}
+          function setSt(s){state=s;$('#st').textContent=({idle:'IDLE',connecting:'CONNECTING…',listening:'LISTENING',speaking:'SPEAKING'})[s];
+            $('#dot').style.background=s==='idle'?'var(--dim)':s==='speaking'?'#ffd23d':'var(--g)';
+            $('#go').textContent=s==='idle'?'START':'STOP';$('#go').className='btn'+(s==='idle'?'':' r')}
+
+          /* ---------- sheets ---------- */
+          function sheet(k){const el=$('#sheet');el.style.display='block';
+            const close='<button class="btn" onclick="$(\'#sheet\').style.display=\'none\'">বন্ধ করো</button>';
+            if(k==='memory'){el.innerHTML=`<h2>Memory</h2><div class="row"><input id="mi" placeholder="নতুন কিছু মনে রাখতে বলো"><button class="btn" onclick="addMem()">যোগ</button></div>`+
+              (mem.map((m,i)=>`<div class="item"><span>${esc(m.t)}</span><button class="btn r" onclick="delMem(${i})">মুছো</button></div>`).join('')||'<p style="color:var(--dim)">এখনো কিছু জমা নেই। কথা বললে Aria নিজেই জমা করবে।</p>')+close}
+            if(k==='chat'){el.innerHTML=`<h2>Chat</h2><label>মোড (বদলালে নতুন সেশন শুরু হবে)</label><div class="row">`+['Personal Assistant','Friend','Girlfriend'].map(m=>`<button class="btn" style="${cfg.mode===m?'background:#2dff7a22':''}" onclick="setMode('${m}')">${m==='Personal Assistant'?'PA':m}</button>`).join('')+`</div><div class="row"><input id="ci" placeholder="লিখে বলো…"><button class="btn" onclick="const v=$('#ci').value;if(v){sendText(v);$('#ci').value=''}">পাঠাও</button></div>`+close}
+            if(k==='soul'){el.innerHTML=`<h2>Soul (পার্সোনালিটি)</h2><textarea id="so" rows="18">${esc(soul)}</textarea><div class="row"><button class="btn" onclick="soul=$('#so').value;S('soul',soul);if(ws)start();$('#sheet').style.display='none'">সেভ</button><button class="btn r" onclick="soul=SOUL;S('soul',soul);sheet('soul')">ডিফল্ট</button></div>`+close}
+            if(k==='settings'){el.innerHTML=`<h2>Settings</h2><label>Gemini API key</label><input id="ak" type="password" value="${esc(cfg.key)}" placeholder="AIza…">
+             <label>কণ্ঠ</label><select id="vo">${['Aoede','Kore','Leda','Zephyr','Puck'].map(v=>`<option ${v===cfg.voice?'selected':''}>${v}</option>`).join('')}</select>
+  
